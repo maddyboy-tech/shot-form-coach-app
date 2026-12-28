@@ -2,6 +2,18 @@
 
 A website that watches a video of a basketball shot and says what to fix first. The video stays on your device: the tracking runs inside the browser.
 
+## Screenshots
+
+![Landing page drawn as a basketball court, with a button to choose a video](screenshots/home.png)
+
+**How to film:** which angles each camera position can show.
+
+![Filming tips beside a photo of a player about to shoot](screenshots/filming.png)
+
+**Where the ranges come from:** each target range, with the studies behind it.
+
+![Table of target ranges with reasons and links to studies](screenshots/ranges.png)
+
 ## The files
 
 | File | function |
