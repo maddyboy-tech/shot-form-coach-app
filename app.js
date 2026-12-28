@@ -227,7 +227,7 @@ function work() {
   const hand = $('hand').value;
   shots = clips.map((frames, i) => ({ frames, ...analyseShot(frames, hand, balls[i]) })).filter(s => s.values);
   $('caption').textContent = '';
-  if (!shots.length) { $('score').hidden = true; $('found').textContent = 'No shot found with this hand'; $('first').replaceChildren(); $('checks').replaceChildren(); $('compare').replaceChildren(); $('shotList').replaceChildren(); return; }
+  if (!shots.length) { $('score').hidden = true; $('found').textContent = 'No shot found with this hand'; $('first').replaceChildren(); $('tips').replaceChildren(); $('checks').replaceChildren(); $('compare').replaceChildren(); $('shotList').replaceChildren(); return; }
   drawAdvice(); pickShot(0);
 }
 
@@ -301,25 +301,56 @@ function ballNote(s) {
   return ' The ball could not be followed in this shot, so the release is judged from your arm.';
 }
 
+// The red box slides between pages (swipe, arrows or dots). The box under it shows the tips for the page in view.
+function drawPages(pages) {
+  const track = el('div', '', 'pages'), many = pages.length > 1;
+  track.append(...pages.map(p => {
+    const page = el('div', '', 'stack');
+    page.append(el('b', p.head || 'Your result'), el('h2', p.title), el('p', p.text));
+    if (p.check) { const look = el('button', 'See it in the video'); look.onclick = () => showCheck(p.check); page.append(look); }
+    return page;
+  }));
+  const tips = pages.filter(p => p.cue).map(p => {
+    const list = el('dl');
+    list.append(el('dt', 'Think'), el('dd', p.cue), el('dt', 'Drill'), el('dd', p.drill));
+    return list;
+  });
+  const stack = el('div', '', 'swap'); stack.append(...tips);
+  const back = el('button', '‹'), next = el('button', '›'), count = el('span', '', 'small'), nav = el('div', '', 'turn');
+  const dots = pages.map((p, i) => { const d = el('button', '', 'dot'); d.setAttribute('aria-label', `${i + 1}: ${p.title}`); d.onclick = () => go(i); return d; });
+  let now = -1;
+  const mark = i => {
+    if (i === now) return;
+    now = i; count.textContent = `${i + 1} of ${pages.length}`; back.disabled = !i; next.disabled = i === pages.length - 1;
+    dots.forEach((d, n) => d.setAttribute('aria-current', n === i));
+    [...track.children].forEach((p, n) => { p.inert = n !== i; });
+    tips.forEach((t, n) => { t.style.visibility = n === i ? '' : 'hidden'; });
+  };
+  const step = () => many ? track.children[1].offsetLeft - track.children[0].offsetLeft : 1;
+  const go = i => track.scrollTo({ left: i * step(), behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+  track.onscroll = () => mark(Math.max(0, Math.min(pages.length - 1, Math.round(track.scrollLeft / step()))));
+  back.setAttribute('aria-label', 'Previous fix'); next.setAttribute('aria-label', 'Next fix'); count.setAttribute('aria-live', 'polite');
+  back.onclick = () => go(now - 1); next.onclick = () => go(now + 1);
+  nav.append(back, ...dots, next, count); mark(0);
+  $('first').replaceChildren(track, ...(many ? [nav] : []));
+  $('tips').replaceChildren(...(tips.length ? [el('h3', 'How to fix it'), stack] : []));
+}
+
 function drawAdvice() {
   const { values, spread } = combine(shots), results = judge(values), todo = priorities(results);
-  const box = $('first'), left = el('div', '', 'stack'), right = el('dl');
+  // One page for each thing to fix, biggest problem first. When nothing is off there is a single page.
+  const pages = todo.map((r, i) => ({ head: i ? 'Fix this next' : 'Fix this first', title: r.tip.title, text: `${r.name}: ${show(r, r.value)}. ${r.tip.why}`, cue: r.tip.cue, drill: r.tip.drill, check: r }));
   if (todo.length) {
-    const top = todo[0];
-    left.append(el('h2', top.tip.title), el('p', `${top.name}: ${show(top, top.value)}. ${top.tip.why}`));
-    right.append(el('dt', 'Think'), el('dd', top.tip.cue), el('dt', 'Drill'), el('dd', top.tip.drill));
-    const look = el('button', 'See it in the video'); look.onclick = () => showCheck(top); right.append(look);
+    // The pages above are all there is to say.
   } else if (results.length < 4) {
-    left.append(el('h2', 'Not enough in view to judge'), el('p', `Only ${results.length} of the checks could be measured, so this is not a clean bill of health. Film again with your feet, and your hands at full reach, inside the picture.`));
+    pages.push({ title: 'Not enough in view to judge', text: `Only ${results.length} of the checks could be measured, so this is not a clean bill of health. Film again with your feet, and your hands at full reach, inside the picture.` });
   } else if (steadiness(shots).some(c => c.jumpy)) {
     const c = steadiness(shots)[0];
-    left.append(el('h2', 'Make every shot the same'), el('p', `Your typical shot is in range, but it changes from one to the next. The biggest change is in ${c.name.toLowerCase()}, which varies by ${show(c, c.spread)}.`));
-    right.append(el('dt', 'Think'), el('dd', 'Same start, same finish, every time.'), el('dt', 'Drill'), el('dd', '3 sets of 5 close shots. Only count a set if all five felt the same.'));
+    pages.push({ title: 'Make every shot the same', text: `Your typical shot is in range, but it changes from one to the next. The biggest change is in ${c.name.toLowerCase()}, which varies by ${show(c, c.spread)}.`, cue: 'Same start, same finish, every time.', drill: '3 sets of 5 close shots. Only count a set if all five felt the same.' });
   } else {
-    left.append(el('h2', 'Nothing stands out to fix'), el('p', `All ${results.length} things measured are in range. Film from another side to check the rest, or upload several shots to see how steady you are.`));
+    pages.push({ title: 'Nothing stands out to fix', text: `All ${results.length} things measured are in range. Film from another side to check the rest, or upload several shots to see how steady you are.` });
   }
-  left.prepend(el('b', todo.length ? 'Fix this first' : 'Your result'));
-  box.replaceChildren(left, right);
+  drawPages(pages);
   const row = r => {
     const row = el('div', '', 'check ' + r.status), bar = el('div', '', 'bar'), zone = el('i'), mark = el('u'), look = el('button', 'See it');
     const [a, b] = r.scale, at = x => Math.max(0, Math.min(100, (x - a) / (b - a) * 100));
